@@ -112,8 +112,20 @@ function img (image, attrs, opts = {}) {
   return html`<img ${attrs} src="${src(image.url, size, { ...opts, ...override })}">`
 }
 
-var AUTO_TRANSFORM = /\?(?:.+)?auto=([^&]+)/
-var COMPRESS = /compress,?/
+// Prismic serves images via Imgix, so transforms are applied as URL query
+// params directly on the source image instead of being proxied elsewhere
+var TRANSFORM_MAP = {
+  c_fill: ['fit', 'crop'],
+  c_fit: ['fit', 'clip'],
+  c_crop: ['fit', 'crop'],
+  f_jpg: ['fm', 'jpg'],
+  f_png: ['fm', 'png'],
+  f_auto: ['auto', 'format']
+}
+
+// Imgix applies these before resizing (editorial crop, aspect), so they must
+// survive from the original Prismic url
+var PRESERVE = ['rect', 'ar']
 
 /**
  * Compose src attribute from url for a given size
@@ -122,18 +134,64 @@ var COMPRESS = /compress,?/
  * @param {Object} opts Image manipulations
  */
 function src (uri, size, opts = {}) {
-  var { transforms = 'c_fill,f_jpg', type = 'fetch' } = opts
+  var { transforms = 'c_fill,f_jpg' } = opts
 
   // apply default transforms
   if (!/c_/.test(transforms)) transforms += ',c_fill'
   if (!/f_/.test(transforms)) transforms += ',f_jpg'
 
-  // trim prismic domain from uri
-  if (transforms.includes('q_') && AUTO_TRANSFORM.test(uri)) {
-    uri = uri.replace(AUTO_TRANSFORM, (match) => match.replace(COMPRESS, ''))
-  }
+  var params = parseTransforms(transforms)
+  params.w = size
 
-  return `/media/${type}/${transforms ? transforms + ',' : ''}w_${size}/${uri}`
+  return applyParams(uri, params)
+}
+
+/**
+ * Translate Cloudinary-style transform tokens to Imgix query params
+ * @param {String} transforms Comma separated transform tokens
+ * @returns {Object} Imgix params
+ */
+function parseTransforms (transforms) {
+  var params = {}
+  transforms.split(',').forEach(function (token) {
+    token = token.trim()
+    if (!token) return
+    if (TRANSFORM_MAP[token]) {
+      params[TRANSFORM_MAP[token][0]] = TRANSFORM_MAP[token][1]
+      return
+    }
+    var match = token.match(/^([whq])_(\d+)$/)
+    if (match) params[match[1]] = match[2]
+  })
+  return params
+}
+
+/**
+ * Merge Imgix params into a Prismic image url, preserving editorial crop
+ * @param {String} uri Image URI
+ * @param {Object} params Imgix params to apply
+ * @returns {String} Resulting image url
+ */
+function applyParams (uri, params) {
+  var index = uri.indexOf('?')
+  var base = index === -1 ? uri : uri.slice(0, index)
+  var query = index === -1 ? '' : uri.slice(index + 1)
+
+  var merged = {}
+  if (query) {
+    query.split('&').forEach(function (pair) {
+      var eq = pair.indexOf('=')
+      var key = eq === -1 ? pair : pair.slice(0, eq)
+      if (PRESERVE.indexOf(key) !== -1) merged[key] = pair.slice(eq + 1)
+    })
+  }
+  Object.assign(merged, params)
+
+  var search = Object.keys(merged).map(function (key) {
+    return `${key}=${merged[key]}`
+  }).join('&')
+
+  return `${base}?${search}`
 }
 
 /**
@@ -143,10 +201,6 @@ function src (uri, size, opts = {}) {
  * @param {Object} opts Image manipulations
  */
 function srcset (uri, sizes, opts = {}) {
-  if (AUTO_TRANSFORM.test(uri)) {
-    uri = uri.replace(AUTO_TRANSFORM, (match) => match.replace(COMPRESS, ''))
-  }
-
   return sizes.map(function (size) {
     var transforms = opts.transforms
     if (Array.isArray(size)) {
