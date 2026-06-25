@@ -8,7 +8,6 @@ var body = require('koa-body')
 var jalla = require('jalla')
 var purge = require('./lib/purge.js')
 var api = require('./lib/prismic-api')
-var imageproxy = require('./lib/cloudinary-proxy')
 
 var app = jalla('index.js', {
   serve: +process.env.HEROKU
@@ -21,22 +20,6 @@ app.use(session({
   maxAge: 2592000000, // one month
   renew: true
 }, app))
-
-/**
- * Proxy image transform requests to Cloudinary
- * By running all transforms through our own server we can cache the response
- * on our edge servers (Cloudflare) saving on costs. Seeing as Cloudflare has
- * free unlimited cache and Cloudinary does not, we will only be charged for
- * the actual image transforms, of which the first 25 000 are free
- */
-app.use(get('/media/:type/:transform/:uri(.+)', async function (ctx, type, transform, uri) {
-  if (ctx.querystring) uri += `?${ctx.querystring}`
-  var stream = await imageproxy(type, transform, uri)
-  var headers = ['etag', 'last-modified', 'content-length', 'content-type']
-  headers.forEach((header) => ctx.set(header, stream.headers[header]))
-  ctx.set('Cache-Control', `public, max-age=${60 * 60 * 24 * 365}`)
-  ctx.body = stream
-}))
 
 /**
  * Purge Cloudflare cache whenever content is published to Prismic
