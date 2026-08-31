@@ -25,15 +25,6 @@ var AGES = ['F-6', 'F-3', '2-3', '4-6']
 module.exports = view(start, meta)
 
 function start (state, emit) {
-  if (!state.user) {
-    if (typeof window === 'undefined') {
-      throw new HTTPError(401, 'Not authorized')
-    } else {
-      emit('pushState', '/')
-      return html`<main class="View-main"></main>`
-    }
-  }
-
   return state.prismic.getSingle('start', function (err, doc) {
     if (err) throw HTTPError(404, err)
 
@@ -126,15 +117,17 @@ function start (state, emit) {
                   <h2>${asText(doc.data.title)}</h2>
                 </div>
               </div>
-              <span class="Text-small">
-                Inloggad som ${state.cache(Dropdown, 'user-dropdown').render(state.user.username, html`
-                  <div class="Text">
-                    <form action="/logga-ut" method="POST">
-                      <button type="submit">${text`Sign out`}</a>
-                    </form>
-                  </div>
-                `)}
-              </span>
+              ${state.user ? html`
+                <span class="Text-small">
+                  Inloggad som ${state.cache(Dropdown, 'user-dropdown').render(state.user.username, html`
+                    <div class="Text">
+                      <form action="/logga-ut" method="POST">
+                        <button type="submit">${text`Sign out`}</a>
+                      </form>
+                    </div>
+                  `)}
+                </span>
+              ` : null}
             </header>
             ${featured ? state.cache(Featured, 'start-featured').render({
               href: resolve(featured),
