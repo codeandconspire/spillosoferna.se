@@ -1,6 +1,6 @@
 var html = require('choo/html')
 var { Elements } = require('prismic-richtext')
-var { img, srcset } = require('../base')
+var { img } = require('../base')
 var embed = require('../embed')
 
 module.exports = serialize
@@ -27,17 +27,15 @@ function serialize (type, node, content, children) {
     }
 
     case Elements.embed: {
-      const provider = node.oembed.provider_name.toLowerCase()
-      const id = embed.id(node.oembed)
+      if (!node.oembed.thumbnail_url) return null
 
       return embed({
         url: node.oembed.embed_url,
         title: node.oembed.title,
-        src: `/media/${provider}/w_900/${id}`,
+        src: node.oembed.thumbnail_url,
         width: node.oembed.thumbnail_width,
         height: node.oembed.thumbnail_height,
-        sizes: '42rem',
-        srcset: srcset(id, [400, 900, 1800], { type: provider })
+        sizes: '42rem'
       })
     }
     case Elements.image: {

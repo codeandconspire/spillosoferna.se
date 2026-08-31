@@ -8,7 +8,6 @@ var body = require('koa-body')
 var jalla = require('jalla')
 var purge = require('./lib/purge.js')
 var api = require('./lib/prismic-api')
-var imageproxy = require('./lib/cloudinary-proxy')
 
 var app = jalla('index.js', {
   serve: +process.env.HEROKU
@@ -21,22 +20,6 @@ app.use(session({
   maxAge: 2592000000, // one month
   renew: true
 }, app))
-
-/**
- * Proxy image transform requests to Cloudinary
- * By running all transforms through our own server we can cache the response
- * on our edge servers (Cloudflare) saving on costs. Seeing as Cloudflare has
- * free unlimited cache and Cloudinary does not, we will only be charged for
- * the actual image transforms, of which the first 25 000 are free
- */
-app.use(get('/media/:type/:transform/:uri(.+)', async function (ctx, type, transform, uri) {
-  if (ctx.querystring) uri += `?${ctx.querystring}`
-  var stream = await imageproxy(type, transform, uri)
-  var headers = ['etag', 'last-modified', 'content-length', 'content-type']
-  headers.forEach((header) => ctx.set(header, stream.headers[header]))
-  ctx.set('Cache-Control', `public, max-age=${60 * 60 * 24 * 365}`)
-  ctx.body = stream
-}))
 
 /**
  * Purge Cloudflare cache whenever content is published to Prismic
@@ -108,11 +91,10 @@ app.use(post('/start', compose([body(), function (ctx, next) {
 }])))
 
 /**
- * Forward logged in user to start
+ * Forward to start
  */
 app.use(get('/', function (ctx, next) {
-  if (ctx.session.user) ctx.redirect('/start')
-  else return next()
+  ctx.redirect('/start')
 }))
 
 /**
@@ -192,23 +174,6 @@ app.use(async function (ctx, next) {
 })
 
 /**
- * Assert user is signed in to access private content
- */
-app.use(get('/start/:thread?', async function (ctx, thread, next) {
-  if (ctx.session.user) return next()
-  try {
-    if (!thread) ctx.throw(401, 'Not authorized')
-    const query = Prismic.Predicates.at('my.thread.uid', thread)
-    const { results: [doc] } = await api(query, { req: ctx.req })
-    ctx.assert(doc.data.public, 401, 'Not authorized')
-    return next()
-  } catch (err) {
-    if (ctx.accepts('html')) ctx.redirect('/')
-    else ctx.throw(err.status || 500)
-  }
-}))
-
-/**
  * Set cache headers for HTML pages
  * By caching HTML on our edge servers (Cloudflare) we keep response times and
  * hosting costs down. The `s-maxage` property tells Cloudflare to cache the
@@ -218,7 +183,7 @@ app.use(get('/start/:thread?', async function (ctx, thread, next) {
 app.use(function (ctx, next) {
   if (!ctx.accepts('html')) return next()
   var previewCookie = ctx.cookies.get(Prismic.previewCookie)
-  if (previewCookie || ctx.session.user) {
+  if (previewCookie) {
     ctx.set('Cache-Control', 'no-cache, private, max-age=0, must-revalidate')
   } else if (!ctx.response.get('Cache-Control') && app.env !== 'development') {
     ctx.set('Cache-Control', `s-maxage=${60 * 60 * 24 * 7}, max-age=0`)

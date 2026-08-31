@@ -26,11 +26,12 @@ To ensure fast load times the site is hosted behind Cloudflare which caches
 assets, images and HTML pages. The cached HTML pages are purged when changes are
 published to Prismic or when deploying a new version of the page.
 
-### Cloudinary ([link](https://cloudinary.com))
-Editors are encouraged to upload high resolution images to Prismic. These images
-are then transformed using Cloudinary before being served to the client. To keep
-costs down the transformations are proxied through our own server which allows
-us to cache the image with Cloudflare.
+### Images
+Editors are encouraged to upload high resolution images to Prismic. Prismic
+serves images through [Imgix](https://www.imgix.com), so resizing, cropping and
+format transformations are applied as query parameters directly on the source
+image URL (see `src`/`srcset` in `components/base`). Embedded video posters use
+the thumbnail provided by the oEmbed provider (YouTube/Vimeo).
 
 ## Development
 Local development is configured by reading environment variables from the local `.env`

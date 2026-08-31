@@ -106,18 +106,15 @@ function terms (state, emit) {
 // map props to embed player
 // obj -> Element
 function video (props) {
-  var id = embed.id(props)
-  if (!id) return null
+  if (!props.thumbnail_url) return null
 
-  var provider = props.provider_name.toLowerCase()
   return embed({
     url: props.embed_url,
     title: props.title,
-    src: `/media/${provider}/w_900/${id}`,
+    src: props.thumbnail_url,
     width: props.thumbnail_width,
     height: props.thumbnail_height,
-    sizes: '100vw',
-    srcset: srcset(id, [400, 900, 1800, [2600, 'q_50'], [3600, 'q_30']], { type: provider })
+    sizes: '100vw'
   })
 }
 
